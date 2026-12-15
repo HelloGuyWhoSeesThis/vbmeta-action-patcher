@@ -1,4 +1,4 @@
-﻿name: Patch VBMeta
+name: Patch VBMeta
 
 on:
   workflow_dispatch:
