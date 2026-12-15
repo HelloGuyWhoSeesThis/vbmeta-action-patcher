@@ -9,6 +9,10 @@ This github action will let you patch your vbmeta. Prebuilt files for patching a
 
 ## Notes
 * It is equivalent to: `fastboot --disable-verity --disable-verification flash vbmeta vbmeta.img`.
-* If patching failed, maybe you are patching using wrong architecture;
-  * Check Operating System Information in the workflow results.
-  * If your Operating System Information tells you x86_64, then you need to use x86_64 as architecture.
+* The patch only flips the two flag bits in the AVB header (bytes 120..123, `0x01` disable-verity, `0x02` disable-verification). It does **not** re-sign the image, so the bootloader still has to accept an unsigned/unverified vbmeta (unlocked bootloader).
+* The `ARCHITECTURE` input is only a preference: the workflow runs the binary that matches the runner (`uname -m`) and logs a warning when they differ, so an x86_64 GitHub runner always uses `x86_64/vbmeta-disable-verification` even if `armeabi-v7a` is selected.
+* The run log prints the patched flags (`vbmeta header flags: 00 00 00 03`) so you can see the patch really landed.
+
+## Before you flash
+* The image must come from the **same model and firmware** you are flashing. A vbmeta from another device is a brick, not a shortcut.
+* Keep the untouched stock vbmeta; it is the only way back if the bootloader rejects the patched one.
