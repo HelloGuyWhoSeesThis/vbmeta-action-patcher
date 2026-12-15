@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       ARCHITECTURE:
-        description: 'Architecture'
+        description: 'Binary architecture (GitHub-hosted runners are x86_64; the runner arch is used automatically when this does not match)'
         required: true
         default: 'x86_64'
         type: choice
@@ -12,7 +12,7 @@ on:
         - x86_64
         - x86
         - arm64-v8a
-        - armaebi-v7a
+        - armeabi-v7a
 
 permissions:
   contents: write
@@ -22,35 +22,66 @@ jobs:
     if: github.event.repository.owner.id == github.event.sender.id
     runs-on: ubuntu-latest
     steps:
- 
+
     - name: Check Out
-      uses: actions/checkout@v3.1.0
-      
+      uses: actions/checkout@v4
+
     - name: Operating System Information
       run: |
         uname -a
-        
+
+    - name: Pick the binary for this runner
+      id: pick
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "$(uname -m)" in
+          x86_64)        host=x86_64 ;;
+          i386|i486|i586|i686) host=x86 ;;
+          arm64|aarch64) host=arm64-v8a ;;
+          armv7l|armv8l) host=armeabi-v7a ;;
+          *) echo "::error::Unsupported runner architecture: $(uname -m)"; exit 1 ;;
+        esac
+        wanted='${{ inputs.ARCHITECTURE }}'
+        if [ "$wanted" != "$host" ]; then
+          echo "::warning::Requested $wanted but the runner is $(uname -m) - using $host, the only one that can execute here."
+        fi
+        echo "binary=$host/vbmeta-disable-verification" >> "$GITHUB_OUTPUT"
+        echo "Will run: $host/vbmeta-disable-verification"
+
     - name: Patch File Information
+      shell: bash
       run: |
-        file ${{ github.event.inputs.ARCHITECTURE }}/vbmeta-disable-verification
-        
-    - name: Give Permissio and Run Patch
+        set -euo pipefail
+        file '${{ steps.pick.outputs.binary }}'
+        file vbmeta.img
+
+    - name: Give Permission and Run Patch
+      shell: bash
       run: |
-        chmod +x ${{ github.event.inputs.ARCHITECTURE }}/vbmeta-disable-verification
-        ./${{ github.event.inputs.ARCHITECTURE }}/vbmeta-disable-verification vbmeta.img
+        set -euo pipefail
+        chmod +x '${{ steps.pick.outputs.binary }}'
+        './${{ steps.pick.outputs.binary }}' vbmeta.img
+        # AVB header flags live at bytes 120..123 (big endian):
+        # 0x01 = disable verity, 0x02 = disable verification.
+        echo "vbmeta header flags: $(od -An -tx1 -j120 -N4 vbmeta.img)"
 
     - name: Upload to Release
-      uses: ncipollo/release-action@v1.12.0
+      uses: ncipollo/release-action@v1.14.0
       with:
         artifacts: vbmeta.img
-        Name: Patched VBMeta
+        name: Patched VBMeta
         draft: false
         prerelease: true
         tag: ${{ github.run_id }}
         token: ${{ secrets.GITHUB_TOKEN }}
         body: |
-          Your vbmeta image are now ready!
-          Flash it now.
+          Your vbmeta image is ready: `vbmeta.img` (flags byte set to 0x03).
+
+          Check before flashing:
+          * the image must come from the *same* device and firmware you are flashing - a vbmeta from another model bricks the phone;
+          * the patch only sets the disable-verity / disable-verification flags, it does not re-sign the image, so the bootloader must already accept it (unlocked bootloader);
+          * keep the untouched stock copy, it is your only way back.
 
     - name: Link to Release
       run: |
