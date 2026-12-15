@@ -1,4 +1,4 @@
-name: Patch VBMeta
+﻿name: Patch VBMeta
 
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ jobs:
     steps:
 
     - name: Check Out
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Operating System Information
       run: |
@@ -67,7 +67,7 @@ jobs:
         echo "vbmeta header flags: $(od -An -tx1 -j120 -N4 vbmeta.img)"
 
     - name: Upload to Release
-      uses: ncipollo/release-action@v1.14.0
+      uses: ncipollo/release-action@v1.21.0
       with:
         artifacts: vbmeta.img
         name: Patched VBMeta
